@@ -2,3 +2,5 @@
 1. <b>Lab 1</b> - Static Analysis & Unit Testing
 
 2. <b>Lab 2</b> - Integration Testing
+
+3. <b>Lab 3</b> - UI/Selenium Testing
