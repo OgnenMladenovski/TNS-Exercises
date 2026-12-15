@@ -1,0 +1,445 @@
+{
+  "info": {
+    "name": "03 Comments",
+    "description": "CRUD tests for /comments",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "CREATE",
+      "item": [
+        {
+          "name": "1. Create a user that will be the owner of the new post and comment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));     //201-Created",
+                  "pm.collectionVariables.set(\"userId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/users",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Lab Tester\", \"email\": \"lab.tester.{{$timestamp}}{{$randomInt}}@example.com\", \"status\": \"active\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "name": "2. Create a post from the user, that will get the new comment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));     //201-Created",
+                  "pm.collectionVariables.set(\"postId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/posts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"user_id\": \"{{userId}}\", \"title\": \"Lab Post\", \"body\": \"Written by the API tests\", \"status\": \"draft\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "name": "3. Create a comment from the user on the post, body is valid",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.collectionVariables.set(\"expectedComment\", JSON.stringify({post_id: pm.collectionVariables.get(\"postId\"), user_id: pm.collectionVariables.get(\"userId\"), body: \"Lab Comment\"}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));     //201-Created",
+                  "pm.collectionVariables.set(\"commentId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/comments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"post_id\": \"{{postId}}\", \"user_id\": \"{{userId}}\", \"body\": \"Lab Comment\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "name": "4. Create a comment with MISSING body and INVALID post ID is UNPROCESSABLE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));     //422-Unprocessable",
+                  "pm.test(\"Missing body and invalid post ID are reported\", () => {pm.expect(pm.response.json().errors.map(e => e.pointer)).to.have.members([\"/body\", \"/post_id\"]);});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/comments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"post_id\": \"not-an-id\", \"user_id\": \"{{userId}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "READ",
+      "item": [
+        {
+          "name": "5. List comments without an authentication token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));     //200-OK",
+                  "pm.test(\"Only read-only sample comments are visible\", () => {pm.response.json().data.forEach(comment => pm.expect(comment.read_only).to.equal(true));});",
+                  "const sample = pm.response.json().data[0];",
+                  "pm.collectionVariables.set(\"sampleCommentId\", sample.id);",
+                  "pm.collectionVariables.set(\"expectedSampleComment\", JSON.stringify({post_id: sample.post_id, body: sample.body}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/comments",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+
+        {
+          "name": "6. GET confirms the comment from Test 3 was created by its ID and check if post, user and body are the same as expected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));     //200-OK",
+                  "pm.test(\"Comment matches expected state\", () => {pm.expect(pm.response.json()).to.include(JSON.parse(pm.collectionVariables.get(\"expectedComment\")));});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/comments/{{commentId}}"
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "UPDATE",
+      "item": [
+        {
+          "name": "7. Update the comment's body with a token, SUCCESSFULLY",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const expected = JSON.parse(pm.collectionVariables.get(\"expectedComment\"));",
+                  "expected.body = \"Lab Comment Edited\";",
+                  "pm.collectionVariables.set(\"expectedComment\", JSON.stringify(expected));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));     //200-OK"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/comments/{{commentId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"body\": \"Lab Comment Edited\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "name": "8. Updating the comment's body without a token, REJECTED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));     //401-Unauthorized"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/comments/{{commentId}}",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"body\": \"Changed Without Token\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "name": "9. Updating the comment's body with a wrong token, REJECTED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));     //401-Unauthorized"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/comments/{{commentId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "wrong-token"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"body\": \"Changed With Wrong Token\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "name": "10. GET confirms the body is still the edited one from Test 7 after 2 REJECTED tries to change it",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));     //200-OK",
+                  "pm.test(\"Comment matches expected state\", () => {pm.expect(pm.response.json()).to.include(JSON.parse(pm.collectionVariables.get(\"expectedComment\")));});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/comments/{{commentId}}"
+          }
+        },
+
+        {
+          "name": "11. Updating the SAMPLE comment's body, FORBIDDEN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));     //403-Forbidden"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/comments/{{sampleCommentId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"body\": \"Changed By Test\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "name": "12. GET confirms the sample comment's body is unchanged",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));     //200-OK",
+                  "pm.test(\"Sample comment matches its original state\", () => {pm.expect(pm.response.json()).to.include(JSON.parse(pm.collectionVariables.get(\"expectedSampleComment\")));});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/comments/{{sampleCommentId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "DELETE",
+      "item": [
+        {
+          "name": "13. Delete the created comment from Test 3",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));     //204-No Content"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/comments/{{commentId}}"
+          }
+        },
+
+        {
+          "name": "14. GET confirms the comment is deleted and no longer exists",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));     //404-Not Found"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/comments/{{commentId}}"
+          }
+        },
+
+        {
+          "name": "15. Delete the created post from Test 2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));     //204-No Content"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/posts/{{postId}}"
+          }
+        },
+
+        {
+          "name": "16. Delete the created user from Test 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));     //204-No Content"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/users/{{userId}}"
+          }
+        }
+
+      ]
+    }
+  ]
+}

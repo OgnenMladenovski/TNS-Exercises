@@ -1,0 +1,15 @@
+{
+  "name": "gorest-api-tests",
+  "private": true,
+  "version": "1.0.0",
+  "devDependencies": {
+    "newman": "6.2.1"
+  },
+  "scripts": {
+    "test": "npm run test:users && npm run test:posts && npm run test:comments",
+    "test:users": "newman run postman/01_Users.postman_collection.json -e postman/GoRest.postman_environment.json --env-var token=$(cat .token) --timeout-request 10000 -r cli,junit --reporter-junit-export reports/users.xml",
+    "test:posts": "newman run postman/02_Posts.postman_collection.json -e postman/GoRest.postman_environment.json --env-var token=$(cat .token) --timeout-request 10000 -r cli,junit --reporter-junit-export reports/posts.xml",
+    "test:comments": "newman run postman/03_Comments.postman_collection.json -e postman/GoRest.postman_environment.json --env-var token=$(cat .token) --timeout-request 10000 -r cli,junit --reporter-junit-export reports/comments.xml",
+    "test:repeat": "npm run test:users -- -n 2 && npm run test:posts -- -n 2 && npm run test:comments -- -n 2"
+  }
+}

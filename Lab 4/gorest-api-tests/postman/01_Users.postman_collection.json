@@ -1,0 +1,355 @@
+{
+  "info": {
+    "name": "01 Users",
+    "description": "CRUD tests for /users",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "CREATE",
+      "item": [
+        {
+          "name": "1. Create a unique user, with a unique email",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const email = \"lab.tester.\" + Date.now() + \"@example.com\";",
+                  "pm.collectionVariables.set(\"userEmail\", email);",
+                  "pm.collectionVariables.set(\"expectedUser\", JSON.stringify({name: \"Lab Tester\", email: email, status: \"active\"}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));     //201-Created",
+                  "pm.collectionVariables.set(\"userId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/users",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Lab Tester\", \"email\": \"{{userEmail}}\", \"status\": \"active\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "name": "2. Creating a user with MISSING name and INVALID email fields is UNPROCESSABLE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));     //422-Unprocessable",
+                  "pm.test(\"Missing name and invalid email are reported\", () => {pm.expect(pm.response.json().errors.map(e => e.pointer)).to.have.members([\"/name\", \"/email\"]);});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/users",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"not-an-email\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "READ",
+      "item": [
+        {
+          "name": "3. List users without an authentication token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));     //200-OK",
+                  "pm.test(\"Only read-only sample users are visible\", () => {pm.response.json().data.forEach(user => pm.expect(user.read_only).to.equal(true));});",
+                  "const sample = pm.response.json().data[0];",
+                  "pm.collectionVariables.set(\"sampleUserId\", sample.id);",
+                  "pm.collectionVariables.set(\"expectedSampleUser\", JSON.stringify({name: sample.name, email: sample.email, status: sample.status}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/users",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+
+        {
+          "name": "4. GET confirms the user from Test 1 was created through his ID and checks if name, email and status are the same as expected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));     //200-OK",
+                  "pm.test(\"User matches expected state\", () => {pm.expect(pm.response.json()).to.include(JSON.parse(pm.collectionVariables.get(\"expectedUser\")));});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/users/{{userId}}"
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "UPDATE",
+      "item": [
+        {
+          "name": "5. Updating the user's status to INACTIVE with a token, SUCCESSFULLY",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const expected = JSON.parse(pm.collectionVariables.get(\"expectedUser\"));",
+                  "expected.status = \"inactive\";",
+                  "pm.collectionVariables.set(\"expectedUser\", JSON.stringify(expected));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));     //200-OK"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/users/{{userId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"inactive\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "name": "6. Updating the user's status to ACTIVE without a token, REJECTED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));     //401-Unauthorized"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/users/{{userId}}",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"active\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "name": "7. Updating the user's status to ACTIVE with a wrong token, REJECTED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));     //401-Unauthorized"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/users/{{userId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "wrong-token"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"active\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "name": "8. GET confirms the status is still INACTIVE after 2 REJECTED tries to change it",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));     //200-OK",
+                  "pm.test(\"User matches expected state\", () => {pm.expect(pm.response.json()).to.include(JSON.parse(pm.collectionVariables.get(\"expectedUser\")));});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/users/{{userId}}"
+          }
+        },
+
+        {
+          "name": "9. Updating the SAMPLE user's name, FORBIDDEN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));     //403-Forbidden"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/users/{{sampleUserId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Changed By Test\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "name": "10. GET confirms the sample user's name is unchanged",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));     //200-OK",
+                  "pm.test(\"Sample user matches its original state\", () => {pm.expect(pm.response.json()).to.include(JSON.parse(pm.collectionVariables.get(\"expectedSampleUser\")));});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/users/{{sampleUserId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "DELETE",
+      "item": [
+        {
+          "name": "11. Delete the created user from Test 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));     //204-No Content"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/users/{{userId}}"
+          }
+        },
+
+        {
+          "name": "12. GET confirms the user is deleted and no longer exists",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));     //404-Not Found"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/users/{{userId}}"
+          }
+        }
+
+      ]
+    }
+  ]
+}

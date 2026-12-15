@@ -1,0 +1,398 @@
+{
+  "info": {
+    "name": "02 Posts",
+    "description": "CRUD tests for /posts",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "CREATE",
+      "item": [
+        {
+          "name": "1. Create a user that will be the owner of the new posts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));     //201-Created",
+                  "pm.collectionVariables.set(\"userId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/users",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Lab Tester\", \"email\": \"lab.tester.{{$timestamp}}{{$randomInt}}@example.com\", \"status\": \"active\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "name": "2. Create a post from the user, title and status are valid",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.collectionVariables.set(\"expectedPost\", JSON.stringify({user_id: pm.collectionVariables.get(\"userId\"), title: \"Lab Post\", body: \"Written by the API tests\", status: \"draft\"}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));     //201-Created",
+                  "pm.collectionVariables.set(\"postId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/posts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"user_id\": \"{{userId}}\", \"title\": \"Lab Post\", \"body\": \"Written by the API tests\", \"status\": \"draft\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "name": "3. Create a post with MISSING title and INVALID status is UNPROCESSABLE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));     //422-Unprocessable",
+                  "pm.test(\"Missing title and invalid status are reported\", () => {pm.expect(pm.response.json().errors.map(e => e.pointer)).to.have.members([\"/title\", \"/status\"]);});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/posts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"user_id\": \"{{userId}}\", \"body\": \"Written by the API tests\", \"status\": \"archived\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "READ",
+      "item": [
+        {
+          "name": "4. List posts without an authentication token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));     //200-OK",
+                  "pm.test(\"Only read-only sample posts are visible\", () => {pm.response.json().data.forEach(post => pm.expect(post.read_only).to.equal(true));});",
+                  "const sample = pm.response.json().data[0];",
+                  "pm.collectionVariables.set(\"samplePostId\", sample.id);",
+                  "pm.collectionVariables.set(\"expectedSamplePost\", JSON.stringify({title: sample.title, body: sample.body, status: sample.status}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/posts",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+
+        {
+          "name": "5. GET confirms the post from Test 2 was created by its ID and check if user, title, body and status are the same as expected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));     //200-OK",
+                  "pm.test(\"Post matches expected state\", () => {pm.expect(pm.response.json()).to.include(JSON.parse(pm.collectionVariables.get(\"expectedPost\")));});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/posts/{{postId}}"
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "UPDATE",
+      "item": [
+        {
+          "name": "6. Update the post's status to PUBLISHED with a token, SUCCESSFULLY",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const expected = JSON.parse(pm.collectionVariables.get(\"expectedPost\"));",
+                  "expected.status = \"published\";",
+                  "pm.collectionVariables.set(\"expectedPost\", JSON.stringify(expected));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));     //200-OK"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/posts/{{postId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"published\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "name": "7. Updating the post's status to DRAFT without a token, REJECTED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));     //401-Unauthorized"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/posts/{{postId}}",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"draft\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "name": "8. Updating the post's status to DRAFT with a wrong token, REJECTED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));     //401-Unauthorized"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/posts/{{postId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "wrong-token"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"draft\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "9. GET confirms the status is still PUBLISHED after 2 REJECTED tries to change it",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));     //200-OK",
+                  "pm.test(\"Post matches expected state\", () => {pm.expect(pm.response.json()).to.include(JSON.parse(pm.collectionVariables.get(\"expectedPost\")));});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/posts/{{postId}}"
+          }
+        },
+
+        {
+          "name": "10. Updating the SAMPLE post's title, FORBIDDEN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));     //403-Forbidden"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/posts/{{samplePostId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": \"Changed By Test\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "name": "11. GET confirms the sample post's title is unchanged",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));     //200-OK",
+                  "pm.test(\"Sample post matches its original state\", () => {pm.expect(pm.response.json()).to.include(JSON.parse(pm.collectionVariables.get(\"expectedSamplePost\")));});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/posts/{{samplePostId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "DELETE",
+      "item": [
+        {
+          "name": "12. Delete the created post from Test 2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));     //204-No Content"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/posts/{{postId}}"
+          }
+        },
+
+        {
+          "name": "13. GET confirms the post is deleted and no longer exists",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));     //404-Not Found"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/posts/{{postId}}"
+          }
+        },
+
+        {
+          "name": "14. Delete the created user from Test 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));     //204-No Content"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/users/{{userId}}"
+          }
+        }
+
+      ]
+    }
+  ]
+}
