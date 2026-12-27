@@ -6,3 +6,5 @@
 3. <b>Lab 3</b> - UI/Selenium Testing
 
 4. <b>Lab 4</b> - API/Postman Testing
+
+5. <b>Lab 5</b> - Performance/JMeter Testing

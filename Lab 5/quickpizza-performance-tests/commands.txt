@@ -1,0 +1,17 @@
+Start the application:
+docker run --rm -d -p 3333:3333 --name quickpizza ghcr.io/grafana/quickpizza-local:latest
+
+Smoke test (5 users, 1 minute):
+jmeter -n -t quickpizza-load.jmx -l results/smoke.jtl -j results/smoke.log -e -o results/smoke-report -Jvisitors=4 -Jregistered=1 -Jrampup=5 -Jduration=60
+
+Load test (50 users, 5 minutes):
+jmeter -n -t quickpizza-load.jmx -l results/load.jtl -j results/load.log -e -o results/load-report -Jvisitors=40 -Jregistered=10 -Jrampup=30 -Jduration=300
+
+Stress test - step 1 (400 users, 2 minutes):
+docker restart quickpizza && sleep 5 && jmeter -n -t quickpizza-load.jmx -l results/stress-400.jtl -j results/stress-400.log -e -o results/stress-400-report -Jvisitors=320 -Jregistered=80 -Jrampup=30 -Jduration=120
+
+Stress test - step 2 (800 users, 2 minutes):
+docker restart quickpizza && sleep 5 && jmeter -n -t quickpizza-load.jmx -l results/stress-800.jtl -j results/stress-800.log -e -o results/stress-800-report -Jvisitors=640 -Jregistered=160 -Jrampup=30 -Jduration=120
+
+Stress test - step 3 (1200 users, 2 minutes):
+docker restart quickpizza && sleep 5 && jmeter -n -t quickpizza-load.jmx -l results/stress-1200.jtl -j results/stress-1200.log -e -o results/stress-1200-report -Jvisitors=960 -Jregistered=240 -Jrampup=30 -Jduration=120
